@@ -539,9 +539,63 @@ memcpy(gUSBRxBuffer,Buf,*Len);
 
 // transmitir mensagem
 #include <string.h>
+#include "usbd_cdc_if.h"
 uint8_t buffer[255]; //para envio de dados para o terminal
 sprintf(buffer,"Menu de escolha para configuracao do sistema\r\n1. Biblioteca\r\n2. Manual\r\n");
 CDC_Transmit_FS(buffer, strlen(buffer));
+
+// exemplo de telemetria genérica
+
+/* USER CODE BEGIN PV */
+// Variáveis para temporização não-bloqueante
+uint32_t tick_telemetria = 0;
+uint32_t tempo_operacao_s = 0;
+
+// Variáveis de processo simuladas (Hardware-in-the-Loop)
+float pressao_bar = 2.45f;
+float temperatura_celsius = 42.8f;
+uint16_t duty_pwm = 65;
+uint8_t estado_fsm = 1; // 1 = OPERACAO_NORMAL, 2 = ALERTA, 3 = FALHA
+uint8_t buffer[512]; //para envio de dados para o terminal
+/* USER CODE END PV */
+
+// dentro do while 1
+
+ /* Temporização Não-Bloqueante: Envia Telemetria a cada 1000 ms (1 segundo) */
+	        if ((HAL_GetTick() - tick_telemetria) >= 1000)
+	        {
+	            tick_telemetria = HAL_GetTick();
+	            tempo_operacao_s++;
+
+	            // Exemplo de atualização dinâmica das variáveis simuladas
+	            pressao_bar += 0.15f;
+	            if (pressao_bar > 8.0f) pressao_bar = 1.0f; // Reset do ciclo
+
+	            // Formatação do Log de Telemetria Padrão Engenharia
+	            int len = sprintf((char*)buffer,
+	                "\r\n==================================================\r\n"
+	                " [LOG TELEMETRIA - SISTEMA EMBARCADO ELT73A]\r\n"
+	                " Tempo de Operação: %02lu:%02lu min | Estado FSM: [ %d ]\r\n"
+	                " --------------------------------------------------\r\n"
+	                "  • Sensor Pressão (ADC 1 - HIL): %5.2f Bar\r\n"
+	                "  • Sensor Temp.   (ADC 2 - HIL): %5.2f °C\r\n"
+	                "  • Atuador PWM    (Saída TIM) : %d %%\r\n"
+	                "  • Diagnóstico    (Proteção) : %s\r\n"
+	                "==================================================\r\n",
+	                tempo_operacao_s / 60, tempo_operacao_s % 60,
+	                estado_fsm,
+	                pressao_bar,
+	                temperatura_celsius,
+	                duty_pwm,
+	                (pressao_bar > 6.0f) ? "⚠️ ALERTA: SOBREPRESSAO!" : "✅ SISTEMA NORMAL"
+	            );
+
+	            // Transmissão via USB CDC (Virtual COM Port)
+	            CDC_Transmit_FS(buffer, (uint16_t)len);
+
+	            // Alterna o LED Onboard (PC13) para confirmação visual de envio
+	            HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+	        }
 
 ////////////////////////
 // Bib LCD 16x2       //
